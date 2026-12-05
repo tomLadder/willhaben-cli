@@ -80,8 +80,11 @@ function startCallbackServer(useAutoMode: boolean): Promise<{
     const url = new URL(req.url || "", `http://127.0.0.1:${CALLBACK_PORT}`);
 
     if (url.pathname === "/submit") {
-      // Callback from URL handler or manual submission
-      const code = url.searchParams.get("code");
+      // Callback from the URL handler (the whole callback URL) or the manual page (the code)
+      const callbackUrl = url.searchParams.get("url");
+      const code = callbackUrl
+        ? URL.canParse(callbackUrl) ? new URL(callbackUrl).searchParams.get("code") : null
+        : url.searchParams.get("code");
       res.writeHead(200, { "Content-Type": "text/plain" });
       res.end("OK");
       if (code) {
