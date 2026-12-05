@@ -25,12 +25,26 @@ Pre-built binaries are also available on the [Releases page](https://github.com/
 # Login (opens browser for OAuth)
 willhaben login
 
-# Check login status
+# Check login status (shows the active account)
 willhaben whoami
 
-# Logout
-willhaben logout
+# Logout (the active account, or a given one)
+willhaben logout [email]
 ```
+
+### Multiple Accounts
+
+Several accounts can be logged in; every command acts on the active one. Check `willhaben whoami` before publishing or changing listings, so they land on the intended account.
+
+```bash
+# Switch to a logged-in account (no browser needed)
+willhaben login <email>
+
+# List logged-in accounts (* = active)
+willhaben accounts
+```
+
+Adding or re-authenticating an account needs the user: `willhaben login` opens a login page in their browser (also when `willhaben login <email>` names an account that isn't logged in or whose session expired). Ask the user to complete it there.
 
 ## Creating a Listing (Step-by-Step)
 

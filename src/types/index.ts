@@ -19,9 +19,23 @@ export interface UserInfo {
 }
 
 // Config types
+export interface Account {
+  user: UserInfo;
+  auth: AuthTokens;
+}
+
+export interface AccountSummary {
+  user: UserInfo;
+  active: boolean;
+}
+
+// What a login did: log an account in, or switch to a logged-in one
+export type LoginAction = "login" | "switch";
+
 export interface Config {
-  auth?: AuthTokens;
-  user?: UserInfo;
+  // Logged-in accounts by willhaben user id; commands use the active one
+  accounts?: Record<string, Account>;
+  activeAccountId?: string;
   applicationToken?: ApplicationToken;
   settings: {
     defaultCategory?: string;
@@ -104,6 +118,8 @@ export interface ListingTemplate {
 
 // Local listings cache
 export interface ListingsCache {
+  // Account the listings belong to; a cache of another account reads as empty
+  accountId?: string;
   listings: Listing[];
   lastUpdated: string;
 }

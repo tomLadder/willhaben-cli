@@ -45,6 +45,9 @@ Query parameters:
 - `client_id`: apps
 - `scope`: openid offline_access wh-login-token (`offline_access`: the session doesn't end when the browser logs out of willhaben)
 - `redirect_uri`: willhaben-app://willhaben.at/token
+- `state`: random value, returned with the callback
+- `login_hint` (optional): pre-fills the email
+- `prompt` (optional): `login` shows the login form even if the browser is logged in
 
 #### 2. Token Exchange
 
@@ -57,7 +60,6 @@ Body:
 - `client_id`: apps
 - `redirect_uri`: willhaben-app://willhaben.at/token
 - `code`: <authorization_code>
-- `scope`: openid wh-login-token
 - `grant_type`: authorization_code
 - `code_verifier`: <original_verifier>
 
@@ -88,6 +90,23 @@ Body:
 - `client_id`: apps
 - `grant_type`: refresh_token
 - `refresh_token`: <refresh_token>
+
+Refresh tokens rotate: store the new one, an already used refresh token can end the session.
+
+#### 4. Logout
+
+Ending a session (`204`; `400 invalid_grant` if it is already invalid):
+
+```
+POST https://sso.willhaben.at/auth/realms/willhaben/protocol/openid-connect/logout
+Content-Type: application/x-www-form-urlencoded
+```
+
+Body:
+- `client_id`: apps
+- `refresh_token`: <refresh_token>
+
+Logging the browser out: `GET .../logout?client_id=apps&post_logout_redirect_uri=willhaben-app://willhaben.at/token&state=<random>` asks to confirm if the browser is logged in, then redirects to the redirect URI with `state`.
 
 #### JWT Claims (Access Token)
 

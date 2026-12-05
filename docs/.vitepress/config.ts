@@ -37,6 +37,7 @@ export default defineConfig({
             { text: 'login', link: '/commands/login' },
             { text: 'logout', link: '/commands/logout' },
             { text: 'whoami', link: '/commands/whoami' },
+            { text: 'accounts', link: '/commands/accounts' },
             { text: 'list', link: '/commands/list' },
             { text: 'get', link: '/commands/get' },
             { text: 'publish', link: '/commands/publish' },
