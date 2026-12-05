@@ -95,7 +95,8 @@ Create a JSON file with the listing details:
 | `location` | string | Location name, required if the postcode has several locations (see below) |
 | `locationId` | number | Location id, looked up automatically from `postCode` + `location` |
 | `condition` | string | `"neu"`, `"gebraucht"`, or `"defekt"` |
-| `delivery` | string[] | `["PICKUP"]`, `["Versand"]`, or both |
+| `delivery` | string[] | `["PICKUP"]`, `["Versand"]`, or both. `"Versand"` means you ship it yourself; for willhaben's payment and shipping service use `paylivery` |
+| `paylivery` | object | Offer willhaben PayLivery: `{"size": "XS"}`, plus `"carrier"` (e.g. `"Post"`, `"Hermes"`, `"dpd"`) if several carriers ship that size. Adds `"Versand"` to `delivery`. Options: `willhaben paylivery <id>` |
 | `images` | string[] | Image files (jpg, png, gif, webp), relative to the template file. First is the cover |
 | `street` | string | Street address |
 | `attributes` | object | Category-specific attributes |
@@ -111,9 +112,20 @@ willhaben locations 8010
 willhaben locations 8010 --json
 ```
 
+#### PayLivery
+
+PayLivery is willhaben's own payment and shipping service: the buyer pays online and gets a shipping label, the seller pays nothing. It is separate from `delivery: ["Versand"]`, which only says the seller ships it themselves. To offer it, set `paylivery` to a parcel size (`XS`, `S`, `M`, `L`), plus `carrier` if several carriers ship that size:
+
+```json
+"paylivery": { "size": "XS" }
+"paylivery": { "size": "S", "carrier": "dpd" }
+```
+
+For an existing listing, `willhaben paylivery <id>` lists the sizes, carriers and prices; `--size`/`--carrier` sets one, `--off` turns it off.
+
 ### Step 3: Publish the Listing
 
-`publish` saves a draft, uploads the template's `images`, then puts the listing live. If an image upload fails, the listing stays a draft and the error contains its ID.
+`publish` saves a draft, uploads the template's `images`, sets up `paylivery`, then puts the listing live. If an image upload or the PayLivery setup fails, the listing stays a draft and the error contains its ID.
 
 ```bash
 # Publish from template file

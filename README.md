@@ -184,6 +184,7 @@ willhaben activate <id>
 | `willhaben reserve <id>` | Mark as reserved |
 | `willhaben unreserve <id>` | Remove reservation |
 | `willhaben sold <id>` | Mark as sold |
+| `willhaben paylivery <id>` | Show or set PayLivery (payment and shipping through willhaben) |
 
 ### Search
 
@@ -321,7 +322,8 @@ willhaben upload-image 123456789 photo1.jpg photo2.jpg photo3.jpg
 | `locationId` | number | Location id. Looked up from `postCode` and `location` if omitted |
 | `street` | string | Street address |
 | `condition` | string | `"neu"`, `"gebraucht"`, or `"defekt"` |
-| `delivery` | string[] | `["PICKUP"]`, `["Versand"]`, or both |
+| `delivery` | string[] | `["PICKUP"]`, `["Versand"]`, or both. `"Versand"` means you ship it yourself; for willhaben's payment and shipping service use `paylivery` |
+| `paylivery` | object | Offer willhaben PayLivery: `{"size": "XS"}`, plus `"carrier"` (e.g. `"Post"`, `"Hermes"`, `"dpd"`) if several carriers ship that size. Adds `"Versand"` to `delivery`. Options: `willhaben paylivery <id>` |
 | `images` | string[] | Image files, relative to the template file. Uploaded before the listing goes live |
 | `attributes` | object | Category-specific attributes |
 | `contactInfo` | object | Contact information override |

@@ -22,6 +22,7 @@ import type {
   Listing,
   ApiResponse,
 } from "../types/index.js";
+import { applyPayLiveryChoice, type PayLiveryChoice } from "./paylivery.js";
 
 // API endpoints
 const ENDPOINTS = {
@@ -393,6 +394,8 @@ export interface PublishListingOptions {
   categoryPath: string[]; // e.g., ["BOOKSFILMANDMUSIC", "NON_FICTION_BOOKS", "MARIAGE_RELATIONSHIP"]
   condition?: "neu" | "gebraucht" | "defekt";
   delivery?: ("PICKUP" | "Versand")[];
+  // Offer willhaben PayLivery (payment and shipping through willhaben); implies "Versand" delivery
+  paylivery?: PayLiveryChoice;
   firstName?: string;
   email?: string;
   // Additional category-specific attributes (code -> value or values)
@@ -426,6 +429,14 @@ async function getCachedCategoryTree(): Promise<CategoryNode | null> {
 }
 
 /**
+ * The Übergabe values for a listing. PayLivery is a way of shipping, so it adds "Versand".
+ */
+function getDeliveryValues(options: PublishListingOptions): ("PICKUP" | "Versand")[] {
+  const delivery = options.delivery ?? [];
+  return options.paylivery && !delivery.includes("Versand") ? [...delivery, "Versand"] : delivery;
+}
+
+/**
  * Validate listing options before creating a listing.
  * Checks that all required attributes for the category are provided.
  */
@@ -451,8 +462,9 @@ export async function validateListingOptions(
     providedAttributes[COMMON_ATTRIBUTES.CONDITION] = options.condition;
   }
 
-  if (options.delivery && options.delivery.length > 0) {
-    providedAttributes[COMMON_ATTRIBUTES.DELIVERY] = options.delivery;
+  const delivery = getDeliveryValues(options);
+  if (delivery.length > 0) {
+    providedAttributes[COMMON_ATTRIBUTES.DELIVERY] = delivery;
   }
 
   return validateAttributes(categoryTree, options.categoryPath, providedAttributes);
@@ -515,10 +527,11 @@ export async function createListing(
   }
 
   // Delivery options (Übergabe)
-  if (options.delivery && options.delivery.length > 0) {
+  const delivery = getDeliveryValues(options);
+  if (delivery.length > 0) {
     treeAttributes.push({
       attributeNode: { code: "Uebergabe" },
-      selectedAttributeValueNodes: options.delivery.map((d) => ({ code: d })),
+      selectedAttributeValueNodes: delivery.map((d) => ({ code: d })),
     });
   }
 
@@ -603,7 +616,22 @@ export async function createListing(
     }));
   }
 
-  // Step 3: Activate/publish the draft (uses PUT)
+  // Step 3: Offer PayLivery while it's still a draft
+  if (options.paylivery) {
+    const payliveryResponse = await applyPayLiveryChoice(adId, options.paylivery);
+    if (!payliveryResponse.success) {
+      return {
+        success: false,
+        error: {
+          code: "PAYLIVERY_FAILED",
+          message: `Draft saved (ID: ${adId}) but setting up PayLivery failed: ${payliveryResponse.error?.message ?? "unknown error"}`,
+          details: { adId },
+        },
+      };
+    }
+  }
+
+  // Step 4: Activate/publish the draft (uses PUT)
   if (!options.draft) {
     const activateResponse = await activateListing(adId);
     if (!activateResponse.success) {
@@ -672,9 +700,27 @@ interface EditAdResponse {
   }>;
 }
 
+/**
+ * The Übergabe (delivery) values of a listing, e.g. ["PICKUP", "Versand"].
+ */
+export async function getListingDelivery(id: string): Promise<ApiResponse<string[]>> {
+  const response = await apiClient.get<EditAdResponse>(ENDPOINTS.getForEdit(id));
+  if (!response.success || !response.data) {
+    return {
+      success: false,
+      error: response.error || { code: "GET_FAILED", message: "Failed to fetch listing" },
+    };
+  }
+
+  const attribute = response.data.treeAttributes.find(
+    (attr) => attr.attributeNode.code === COMMON_ATTRIBUTES.DELIVERY
+  );
+  return { success: true, data: attribute?.selectedAttributeValueNodes.map((v) => v.code) ?? [] };
+}
+
 export async function updateListing(
   id: string,
-  updates: Partial<{ title: string; description: string; price: number }>
+  updates: Partial<{ title: string; description: string; price: number; delivery: string[] }>
 ): Promise<ApiResponse<Listing>> {
   // First, get the current ad data
   const getResponse = await apiClient.get<EditAdResponse>(
@@ -697,10 +743,20 @@ export async function updateListing(
   const requestBody = {
     categoryTreeId: 0,
     street: currentData.street,
-    treeAttributes: currentData.treeAttributes.map((attr) => ({
-      attributeNode: { code: attr.attributeNode.code },
-      selectedAttributeValueNodes: attr.selectedAttributeValueNodes.map((v) => ({ code: v.code })),
-    })),
+    treeAttributes: [
+      ...currentData.treeAttributes
+        .filter((attr) => !(updates.delivery && attr.attributeNode.code === COMMON_ATTRIBUTES.DELIVERY))
+        .map((attr) => ({
+          attributeNode: { code: attr.attributeNode.code },
+          selectedAttributeValueNodes: attr.selectedAttributeValueNodes.map((v) => ({ code: v.code })),
+        })),
+      ...(updates.delivery
+        ? [{
+            attributeNode: { code: COMMON_ATTRIBUTES.DELIVERY },
+            selectedAttributeValueNodes: updates.delivery.map((code) => ({ code })),
+          }]
+        : []),
+    ],
     userId: currentData.userId,
     description: updates.description ?? currentData.description,
     firstName: currentData.firstName,

@@ -6,6 +6,7 @@ import { registerSetupCommands } from "./commands/setup.js";
 import { registerCategoryCommands } from "./commands/categories.js";
 import { registerSearchCommands } from "./commands/search.js";
 import { registerLocationCommands } from "./commands/locations.js";
+import { registerPayLiveryCommands } from "./commands/paylivery.js";
 
 export function createCLI(): Command {
   const program = new Command();
@@ -21,6 +22,7 @@ export function createCLI(): Command {
   registerCategoryCommands(program);
   registerSearchCommands(program);
   registerLocationCommands(program);
+  registerPayLiveryCommands(program);
   registerConfigCommands(program);
   registerSetupCommands(program);
 

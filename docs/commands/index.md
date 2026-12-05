@@ -37,6 +37,7 @@ Quick reference for all willhaben-cli commands.
 | `reserve <id>` | Mark as reserved |
 | `unreserve <id>` | Remove reservation |
 | `sold <id>` | Mark as sold |
+| [`paylivery <id>`](/commands/paylivery) | Show or set PayLivery (payment and shipping through willhaben) |
 
 ## Images
 

@@ -25,6 +25,7 @@ import {
 } from "../../api/listings.js";
 import { isAuthenticated, getConfigValue, getJwtUserInfo } from "../../store/config.js";
 import { resolveLocation } from "../../api/locations.js";
+import { PARCEL_SIZES } from "../../api/paylivery.js";
 import { getCachedListing } from "../../store/listings.js";
 import type { ListingTemplate, Listing } from "../../types/index.js";
 
@@ -228,6 +229,11 @@ export function registerListingCommands(program: Command): void {
         }
       }
 
+      if (template.paylivery && !PARCEL_SIZES.includes(template.paylivery.size)) {
+        console.error(chalk.red(`Invalid PayLivery size "${template.paylivery.size}" (use ${PARCEL_SIZES.join(", ")})`));
+        process.exit(1);
+      }
+
       const spinner = ora(opts.draft ? "Saving draft..." : "Publishing listing...").start();
 
       let locationId = template.locationId;
@@ -257,6 +263,7 @@ export function registerListingCommands(program: Command): void {
         categoryPath: template.categoryPath,
         condition: template.condition,
         delivery: template.delivery,
+        paylivery: template.paylivery,
         firstName: template.contactInfo?.name,
         attributes: template.attributes,
         skipValidation: template.skipValidation,
