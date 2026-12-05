@@ -14,6 +14,8 @@ import {
   getCategoryTree,
   validateAttributes,
   getRequiredAttributesForPath,
+  getAllAttributesForPath,
+  findCategoryByPath,
   COMMON_ATTRIBUTES,
   type CategoryNode,
   type ValidationResult,
@@ -672,9 +674,72 @@ interface EditAdResponse {
   }>;
 }
 
+export interface ListingUpdates {
+  title?: string;
+  description?: string;
+  price?: number;
+  // Category codes from the root, e.g. ["BOOKSFILMANDMUSIC", "KIDS_TEENS_BOOKS", "COMICS"]
+  categoryPath?: string[];
+  // Attribute code -> value codes, replacing the attribute's current values; no values removes it
+  attributes?: Record<string, string[]>;
+}
+
+/**
+ * Check a listing's attributes against its category: every attribute must exist in the
+ * category and every required one must be set. Attributes the category doesn't have are
+ * dropped, unless they were set explicitly (then it is an error).
+ */
+async function fitAttributesToCategory(
+  categoryPath: string[],
+  attributes: Map<string, string[]>,
+  explicitCodes: string[]
+): Promise<ApiResponse<Map<string, string[]>>> {
+  const categoryTree = await getCachedCategoryTree();
+  if (!categoryTree) {
+    return {
+      success: false,
+      error: { code: "CATEGORY_TREE_ERROR", message: "Failed to fetch category tree" },
+    };
+  }
+
+  if (!findCategoryByPath(categoryTree, categoryPath)) {
+    return {
+      success: false,
+      error: { code: "CATEGORY_NOT_FOUND", message: `Category path not found: ${categoryPath.join(" > ")}` },
+    };
+  }
+
+  const known = new Set(getAllAttributesForPath(categoryTree, categoryPath).map((a) => a.code));
+  const unknown = explicitCodes.filter((code) => !known.has(code));
+  if (unknown.length > 0) {
+    return {
+      success: false,
+      error: {
+        code: "VALIDATION_ERROR",
+        message: `Category ${categoryPath.join(" > ")} has no attribute ${unknown.join(", ")}`,
+      },
+    };
+  }
+
+  const fitted = new Map([...attributes].filter(([code]) => known.has(code)));
+  const validation = validateAttributes(categoryTree, categoryPath, Object.fromEntries(fitted));
+  if (!validation.valid) {
+    return {
+      success: false,
+      error: {
+        code: "VALIDATION_ERROR",
+        message: `Missing required attributes: ${validation.missingRequired.join(", ")}`,
+        details: { missingRequired: validation.missingRequired, errors: validation.errors },
+      },
+    };
+  }
+
+  return { success: true, data: fitted };
+}
+
 export async function updateListing(
   id: string,
-  updates: Partial<{ title: string; description: string; price: number }>
+  updates: ListingUpdates
 ): Promise<ApiResponse<Listing>> {
   // First, get the current ad data
   const getResponse = await apiClient.get<EditAdResponse>(
@@ -693,13 +758,37 @@ export async function updateListing(
 
   const currentData = getResponse.data;
 
+  const categoryPath = updates.categoryPath ?? currentData.categoryPath.path.map((p) => p.code);
+  let attributes = new Map(
+    currentData.treeAttributes.map((attr) => [
+      attr.attributeNode.code,
+      attr.selectedAttributeValueNodes.map((v) => v.code),
+    ])
+  );
+  for (const [code, values] of Object.entries(updates.attributes ?? {})) {
+    if (values.length > 0) attributes.set(code, values);
+    else attributes.delete(code);
+  }
+
+  if (updates.categoryPath || updates.attributes) {
+    const fitted = await fitAttributesToCategory(
+      categoryPath,
+      attributes,
+      Object.keys(updates.attributes ?? {})
+    );
+    if (!fitted.success || !fitted.data) {
+      return { success: false, error: fitted.error };
+    }
+    attributes = fitted.data;
+  }
+
   // Build the edit request body matching the API structure
   const requestBody = {
     categoryTreeId: 0,
     street: currentData.street,
-    treeAttributes: currentData.treeAttributes.map((attr) => ({
-      attributeNode: { code: attr.attributeNode.code },
-      selectedAttributeValueNodes: attr.selectedAttributeValueNodes.map((v) => ({ code: v.code })),
+    treeAttributes: [...attributes].map(([code, values]) => ({
+      attributeNode: { code },
+      selectedAttributeValueNodes: values.map((value) => ({ code: value })),
     })),
     userId: currentData.userId,
     description: updates.description ?? currentData.description,
@@ -710,7 +799,7 @@ export async function updateListing(
     adTypeId: currentData.adTypeId,
     emailAddress: currentData.emailAddress,
     categoryPath: {
-      path: currentData.categoryPath.path.map((p) => ({ code: p.code })),
+      path: categoryPath.map((code) => ({ code })),
     },
     heading: updates.title ?? currentData.heading,
     adId: currentData.adId,
@@ -746,7 +835,7 @@ export async function updateListing(
     categoryId: currentData.adTypeId,
     status: "active",
     images: [],
-    attributes: [],
+    attributes: [...attributes].map(([name, values]) => ({ name, values })),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

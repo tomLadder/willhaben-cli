@@ -41,7 +41,7 @@
 
 **Listing Management**
 - Create listings from JSON templates
-- Update prices, titles, and descriptions
+- Update prices, titles, descriptions, categories, and attributes
 - Reserve, unreserve, and mark items as sold
 - Republish expired listings
 - Bulk operations support
@@ -277,6 +277,9 @@ willhaben update 123456789 --title "New Title"
 
 # Update multiple fields
 willhaben update 123456789 --title "New Title" --price 149
+
+# Move to another category and set an attribute (codes from `categories info`)
+willhaben update 123456789 --category BOOKSFILMANDMUSIC KIDS_TEENS_BOOKS COMICS --attribute AGE=FROM_10_YEARS
 ```
 
 ### Delete Listing
