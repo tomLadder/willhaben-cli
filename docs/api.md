@@ -43,7 +43,7 @@ Query parameters:
 - `code_challenge_method`: S256
 - `response_type`: code
 - `client_id`: apps
-- `scope`: openid wh-login-token
+- `scope`: openid offline_access wh-login-token (`offline_access`: the session doesn't end when the browser logs out of willhaben)
 - `redirect_uri`: willhaben-app://willhaben.at/token
 
 #### 2. Token Exchange

@@ -274,7 +274,8 @@ export async function login(): Promise<ApiResponse<{ user: UserInfo }>> {
   authUrl.searchParams.set("code_challenge_method", "S256");
   authUrl.searchParams.set("response_type", "code");
   authUrl.searchParams.set("client_id", "apps");
-  authUrl.searchParams.set("scope", "openid wh-login-token");
+  // offline_access: the session doesn't end when the browser logs out of willhaben
+  authUrl.searchParams.set("scope", "openid offline_access wh-login-token");
   authUrl.searchParams.set("redirect_uri", APP_REDIRECT_URI);
 
   const platform = process.platform;
