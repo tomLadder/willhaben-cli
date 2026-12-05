@@ -52,6 +52,7 @@ export interface Listing {
     | "draft"
     | "pending"
     | "active"
+    | "reserved"
     | "expired"
     | "rejected"
     | "sold"

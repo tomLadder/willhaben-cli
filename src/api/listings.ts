@@ -127,6 +127,8 @@ interface AdDetailResponse {
   status: {
     id: number;
     name: string;
+    // "reserviert" for a reserved live listing
+    description: string | null;
   };
   verticalId: number;
   adTypeId: number;
@@ -157,6 +159,18 @@ function statusFromId(statusId: number): Listing["status"] {
   return "inactive";
 }
 
+// A reserved listing is still live; willhaben marks the reservation apart from the numeric status
+function withReservation(status: Listing["status"], reserved: boolean): Listing["status"] {
+  return status === "active" && reserved ? "reserved" : status;
+}
+
+// /myatz/v1/ reports a reservation as advertStatus.id "reserved", except for giveaways,
+// whose id is always "given_away". For those, the "(reserviert) " prefix willhaben puts
+// in front of the title is the only sign of it.
+function isReservedAdvert(ad: WillhabenAdvert): boolean {
+  return ad.advertStatus.id === "reserved" || ad.description.startsWith("(reserviert) ");
+}
+
 // Convert API response to our Listing type (for /myatz/v1/ endpoints)
 function convertToListing(ad: WillhabenAdvert, verticalName: string): Listing {
   const priceAttr = ad.attributes?.attribute.find((a) => a.name === "PRICE");
@@ -170,7 +184,7 @@ function convertToListing(ad: WillhabenAdvert, verticalName: string): Listing {
     currency: "EUR",
     category: verticalName,
     categoryId: ad.adTypeId,
-    status: statusFromId(ad.advertStatus.statusId),
+    status: withReservation(statusFromId(ad.advertStatus.statusId), isReservedAdvert(ad)),
     images:
       ad.advertImageList?.advertImage
         .filter((img) => img.mainImageUrl)
@@ -233,7 +247,7 @@ function convertAdDetailToListing(detail: AdDetailResponse): Listing {
     currency: "EUR",
     category,
     categoryId: detail.adTypeId,
-    status: statusFromId(detail.status.id),
+    status: withReservation(statusFromId(detail.status.id), detail.status.description === "reserviert"),
     images,
     attributes,
     createdAt: new Date().toISOString(),
