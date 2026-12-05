@@ -11,6 +11,29 @@ const SEARCH_API_URL = "https://ad-search.willhaben.at/restapi/v2";
 
 const TOKEN_URL = `${SSO_URL}/auth/realms/willhaben/protocol/openid-connect/token`;
 
+/**
+ * The reason willhaben gives in an error response. Most errors carry it in `message`;
+ * validation errors (422) leave that empty and list the reasons in `errors`, e.g.
+ * `{ "errors": [{ "field": "Kategorien", "message": "Nicht erlaubte Kategorieänderung." }] }`.
+ */
+function getErrorMessage(data: unknown): string {
+  if (typeof data !== "object" || !data) return "";
+
+  const body = data as { message?: unknown; errors?: unknown };
+  if (typeof body.message === "string" && body.message) return body.message;
+
+  const errors = Array.isArray(body.errors) ? body.errors : [];
+  return errors
+    .map((error: { field?: unknown; message?: unknown }) => {
+      if (typeof error?.message !== "string" || !error.message) return "";
+      return typeof error.field === "string" && error.field
+        ? `${error.field}: ${error.message}`
+        : error.message;
+    })
+    .filter(Boolean)
+    .join("; ");
+}
+
 export const SESSION_EXPIRED_ERROR: ApiError = {
   code: "SESSION_EXPIRED",
   message: "Your session has expired. Run `willhaben login` to log in again.",
@@ -139,10 +162,7 @@ export class ApiClient {
           success: false,
           error: {
             code: response.status.toString(),
-            message:
-              typeof data === "object" && data && "message" in data
-                ? String((data as { message: string }).message)
-                : response.statusText,
+            message: getErrorMessage(data) || response.statusText || `HTTP ${response.status}`,
             details: typeof data === "object" ? (data as Record<string, unknown>) : undefined,
           },
         };
