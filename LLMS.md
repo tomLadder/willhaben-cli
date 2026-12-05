@@ -94,7 +94,7 @@ Create a JSON file with the listing details:
 |-------|------|-------------|
 | `location` | string | Location name, required if the postcode has several locations (see below) |
 | `locationId` | number | Location id, looked up automatically from `postCode` + `location` |
-| `condition` | string | `"neu"`, `"gebraucht"`, or `"defekt"` |
+| `condition` | string | `"neu"`, `"neuwertig"`, `"gebraucht"`, or `"defekt"` |
 | `delivery` | string[] | `["PICKUP"]`, `["Versand"]`, or both |
 | `images` | string[] | Image files (jpg, png, gif, webp), relative to the template file. First is the cover |
 | `street` | string | Street address |

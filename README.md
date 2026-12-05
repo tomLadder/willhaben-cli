@@ -320,7 +320,7 @@ willhaben upload-image 123456789 photo1.jpg photo2.jpg photo3.jpg
 | `location` | string | Location name from `willhaben locations <postcode>`. Needed if the postcode has several locations |
 | `locationId` | number | Location id. Looked up from `postCode` and `location` if omitted |
 | `street` | string | Street address |
-| `condition` | string | `"neu"`, `"gebraucht"`, or `"defekt"` |
+| `condition` | string | `"neu"`, `"neuwertig"`, `"gebraucht"`, or `"defekt"` |
 | `delivery` | string[] | `["PICKUP"]`, `["Versand"]`, or both |
 | `images` | string[] | Image files, relative to the template file. Uploaded before the listing goes live |
 | `attributes` | object | Category-specific attributes |
