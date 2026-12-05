@@ -288,6 +288,7 @@ Response structure:
                 "type": "SELECT",
                 "values": [
                   { "code": "neu", "label": "Neu" },
+                  { "code": "MintCondition", "label": "Neuwertig" },
                   { "code": "gebraucht", "label": "Gebraucht" },
                   { "code": "defekt", "label": "Defekt" }
                 ]

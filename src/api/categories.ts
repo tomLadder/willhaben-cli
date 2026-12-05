@@ -320,9 +320,23 @@ export const COMMON_ATTRIBUTES = {
 // Common condition values
 export const CONDITION_VALUES = {
   NEW: "neu",
+  MINT_CONDITION: "MintCondition",
   USED: "gebraucht",
   DEFECT: "defekt",
 } as const;
+
+// Template condition names and the Zustand codes they stand for
+export const CONDITION_CODES: Record<string, string> = {
+  neu: CONDITION_VALUES.NEW,
+  neuwertig: CONDITION_VALUES.MINT_CONDITION,
+  gebraucht: CONDITION_VALUES.USED,
+  defekt: CONDITION_VALUES.DEFECT,
+};
+
+/** The Zustand code for a template condition; other values are passed through as codes. */
+export function getConditionCode(condition: string): string {
+  return CONDITION_CODES[condition] ?? condition;
+}
 
 // Common delivery values
 export const DELIVERY_VALUES = {

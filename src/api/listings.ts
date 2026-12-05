@@ -15,6 +15,7 @@ import {
   validateAttributes,
   getRequiredAttributesForPath,
   COMMON_ATTRIBUTES,
+  getConditionCode,
   type CategoryNode,
   type ValidationResult,
 } from "./categories.js";
@@ -391,7 +392,7 @@ export interface PublishListingOptions {
   location: string; // District name, e.g., "Jakomini"
   street?: string; // Street address (can be any text)
   categoryPath: string[]; // e.g., ["BOOKSFILMANDMUSIC", "NON_FICTION_BOOKS", "MARIAGE_RELATIONSHIP"]
-  condition?: "neu" | "gebraucht" | "defekt";
+  condition?: "neu" | "neuwertig" | "gebraucht" | "defekt";
   delivery?: ("PICKUP" | "Versand")[];
   firstName?: string;
   email?: string;
@@ -448,7 +449,7 @@ export async function validateListingOptions(
   };
 
   if (options.condition) {
-    providedAttributes[COMMON_ATTRIBUTES.CONDITION] = options.condition;
+    providedAttributes[COMMON_ATTRIBUTES.CONDITION] = getConditionCode(options.condition);
   }
 
   if (options.delivery && options.delivery.length > 0) {
@@ -510,7 +511,7 @@ export async function createListing(
   if (options.condition) {
     treeAttributes.push({
       attributeNode: { code: "Zustand" },
-      selectedAttributeValueNodes: [{ code: options.condition }],
+      selectedAttributeValueNodes: [{ code: getConditionCode(options.condition) }],
     });
   }
 

@@ -88,7 +88,7 @@ export interface ListingTemplate {
   locationId?: number;
   street?: string; // Street address (any text)
   // Optional attributes
-  condition?: "neu" | "gebraucht" | "defekt";
+  condition?: "neu" | "neuwertig" | "gebraucht" | "defekt";
   delivery?: ("PICKUP" | "Versand")[];
   images?: string[]; // Image file paths, relative to the template file
   // Legacy fields (kept for compatibility)
