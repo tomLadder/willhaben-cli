@@ -25,9 +25,10 @@ willhaben publish <file> [options]
 
 1. The listing is saved as a draft.
 2. The images from `images` are uploaded.
-3. The draft is put live, unless `--draft` is set.
+3. PayLivery is set up, if `paylivery` is set.
+4. The draft is put live, unless `--draft` is set.
 
-If an image upload fails, the listing stays a draft and never goes live without its photos. The error message contains the draft ID.
+If an image upload or the PayLivery setup fails, the listing stays a draft and never goes live without its photos or shipping. The error message contains the draft ID.
 
 ## Template Format
 
@@ -48,7 +49,8 @@ If an image upload fails, the listing stays a draft and never goes live without 
 | `location` | string | Location name from [`locations`](/commands/locations). Needed if the postcode has several locations |
 | `locationId` | number | Location id. Looked up from `postCode` and `location` if omitted |
 | `condition` | string | `"neu"`, `"gebraucht"`, or `"defekt"` |
-| `delivery` | string[] | `["PICKUP"]`, `["Versand"]`, or both |
+| `delivery` | string[] | `["PICKUP"]`, `["Versand"]`, or both. `"Versand"` means you ship it yourself; for willhaben's payment and shipping service use `paylivery` |
+| `paylivery` | object | Offer willhaben PayLivery: `{"size": "XS"}`, plus `"carrier"` if several carriers ship that size. Adds `"Versand"` to `delivery`. See [`paylivery`](/commands/paylivery) |
 | `images` | string[] | Image files (jpg, png, gif, webp), relative to the template file. The first one is the cover image |
 | `attributes` | object | Category-specific attributes |
 

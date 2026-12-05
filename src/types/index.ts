@@ -90,6 +90,12 @@ export interface ListingTemplate {
   // Optional attributes
   condition?: "neu" | "gebraucht" | "defekt";
   delivery?: ("PICKUP" | "Versand")[];
+  // Offer willhaben PayLivery: parcel size "XS" | "S" | "M" | "L", and the carrier
+  // (e.g. "Post", "Hermes", "dpd") if several ship that size. Adds "Versand" to delivery.
+  paylivery?: {
+    size: "XS" | "S" | "M" | "L";
+    carrier?: string;
+  };
   images?: string[]; // Image file paths, relative to the template file
   // Legacy fields (kept for compatibility)
   categoryId?: number;
