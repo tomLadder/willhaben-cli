@@ -60,6 +60,7 @@ function formatStatus(status: Listing["status"]): string {
   switch (status) {
     case "active":
       return chalk.green(status);
+    case "reserved":
     case "draft":
     case "pending":
     case "inactive":
