@@ -323,7 +323,7 @@ willhaben upload-image 123456789 photo1.jpg photo2.jpg photo3.jpg
 | `condition` | string | `"neu"`, `"gebraucht"`, or `"defekt"` |
 | `delivery` | string[] | `["PICKUP"]`, `["Versand"]`, or both |
 | `images` | string[] | Image files, relative to the template file. Uploaded before the listing goes live |
-| `attributes` | object | Category-specific attributes |
+| `attributes` | object | Category-specific attributes: attribute code → value code (an array for multi-select). `categories info` lists them with their allowed values |
 | `contactInfo` | object | Contact information override |
 | `skipValidation` | boolean | Skip attribute validation |
 
@@ -545,7 +545,7 @@ willhaben locations 8010
 <details>
 <summary><strong>Why do I get "validation error" when publishing?</strong></summary>
 
-Some categories require specific attributes. Check the category's `attributeReferences` in the category tree, or use `"skipValidation": true` in your template to bypass validation (not recommended).
+Some categories require specific attributes. `willhaben categories info <path...>` lists a category's attributes with their allowed value codes and prints a template skeleton with the required ones. `"skipValidation": true` in your template bypasses validation (not recommended).
 </details>
 
 <details>
