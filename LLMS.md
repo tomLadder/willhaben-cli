@@ -164,6 +164,7 @@ willhaben get <listing-id> --json
 willhaben update <listing-id> --title "New Title"
 willhaben update <listing-id> --price 30
 willhaben update <listing-id> --description "Updated description"
+willhaben update <listing-id> --category BOOKSFILMANDMUSIC KIDS_TEENS_BOOKS COMICS --attribute AGE=FROM_10_YEARS
 
 # Delete listing
 willhaben delete <listing-id>

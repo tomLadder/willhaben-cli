@@ -1,4 +1,4 @@
-import { Command } from "commander";
+import { Command, InvalidArgumentError } from "commander";
 import chalk from "chalk";
 import ora from "ora";
 import { readFile } from "fs/promises";
@@ -22,6 +22,7 @@ import {
   deleteImage,
   deleteAllImages,
   type PublishListingOptions,
+  type ListingUpdates,
 } from "../../api/listings.js";
 import { isAuthenticated, getConfigValue, getJwtUserInfo } from "../../store/config.js";
 import { resolveLocation } from "../../api/locations.js";
@@ -34,6 +35,20 @@ async function requireAuth(): Promise<void> {
     console.log(chalk.dim("Run `willhaben login` to login."));
     process.exit(1);
   }
+}
+
+// Parses a repeatable `CODE=value1,value2` option into code -> values
+function collectAttribute(
+  option: string,
+  previous: Record<string, string[]> = {}
+): Record<string, string[]> {
+  const separator = option.indexOf("=");
+  if (separator < 1) {
+    throw new InvalidArgumentError(`Expected CODE=VALUE, got "${option}".`);
+  }
+  const code = option.slice(0, separator);
+  const values = option.slice(separator + 1).split(",").map((v) => v.trim()).filter(Boolean);
+  return { ...previous, [code]: values };
 }
 
 function formatListing(listing: Listing, verbose = false): void {
@@ -297,18 +312,26 @@ export function registerListingCommands(program: Command): void {
     .option("--title <title>", "New title")
     .option("--description <description>", "New description")
     .option("--price <price>", "New price")
+    .option("--category <codes...>", "Move to another category (path codes, see `categories`)")
+    .option(
+      "--attribute <code=values>",
+      "Set an attribute, comma-separate several values; an empty value removes it (repeatable)",
+      collectAttribute
+    )
     .option("--json", "Output as JSON")
     .action(async (id: string, opts) => {
       await requireAuth();
 
-      const updates: Record<string, unknown> = {};
+      const updates: ListingUpdates = {};
       if (opts.title) updates.title = opts.title;
       if (opts.description) updates.description = opts.description;
       if (opts.price) updates.price = parseFloat(opts.price);
+      if (opts.category) updates.categoryPath = opts.category;
+      if (opts.attribute) updates.attributes = opts.attribute;
 
       if (Object.keys(updates).length === 0) {
         console.error(
-          chalk.red("No updates provided. Use --title, --description, or --price")
+          chalk.red("No updates provided. Use --title, --description, --price, --category or --attribute")
         );
         process.exit(1);
       }
@@ -324,12 +347,21 @@ export function registerListingCommands(program: Command): void {
           console.log(JSON.stringify(result.data, null, 2));
         } else {
           formatListing(result.data);
+          if (updates.categoryPath || updates.attributes) {
+            console.log(chalk.bold("Attributes:"));
+            for (const { name, values } of result.data.attributes) {
+              console.log(`  ${chalk.cyan(name)}: ${values.join(", ")}`);
+            }
+          }
         }
       } else {
         spinner.fail(chalk.red("Failed to update listing"));
         console.error(
           chalk.red(result.error?.message || "Unknown error occurred")
         );
+        if (result.error?.code === "VALIDATION_ERROR") {
+          console.error(chalk.dim("See `willhaben categories info <path...>` for the category's attributes."));
+        }
         process.exit(1);
       }
     });
