@@ -50,7 +50,7 @@ If an image upload fails, the listing stays a draft and never goes live without 
 | `condition` | string | `"neu"`, `"gebraucht"`, or `"defekt"` |
 | `delivery` | string[] | `["PICKUP"]`, `["Versand"]`, or both |
 | `images` | string[] | Image files (jpg, png, gif, webp), relative to the template file. The first one is the cover image |
-| `attributes` | object | Category-specific attributes |
+| `attributes` | object | Category-specific attributes: attribute code → value code (an array for multi-select). `categories info` lists them with their allowed values |
 
 ## Example Template
 

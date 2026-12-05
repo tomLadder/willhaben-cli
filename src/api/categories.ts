@@ -24,22 +24,26 @@ export interface CategoryNode {
   systemTags: string[];
 }
 
-export interface CategoryTreeResponse {
-  categoryNode: CategoryNode;
+// An attribute as the tree response defines it: its label and the values it allows.
+// Category nodes refer to it by treeAttributeElement.treeId (their treeAttributeId).
+export interface TreeAttributeDefinition {
+  treeAttributeElement: { treeId: number; code: string; label: string };
+  values: Array<{ treeId: number; code: string; label: string }>;
 }
 
-// Attribute values response (for fetching valid values for an attribute)
+export interface CategoryTreeResponse {
+  categoryNode: CategoryNode;
+  attributes: TreeAttributeDefinition[];
+}
+
 export interface AttributeValue {
   code: string;
   label: string;
-  treeAttributeValueId?: number;
 }
 
-export interface AttributeDefinition {
-  treeAttributeId: number;
-  code: string;
+// An attribute of a category, with its label and allowed values
+export interface AttributeDefinition extends AttributeReference {
   label: string;
-  selectionType: "SINGLE_SELECT" | "MULTI_SELECT";
   values: AttributeValue[];
 }
 
@@ -160,6 +164,30 @@ export function getAllAttributesForPath(
     if (seen.has(attr.code)) return false;
     seen.add(attr.code);
     return true;
+  });
+}
+
+/**
+ * Get all attributes (required and optional) for a category path, each with its
+ * label and the value codes it accepts.
+ * @param tree - The category tree response, including its attribute definitions
+ * @param path - Array of category codes
+ */
+export function getAttributeDefinitions(
+  tree: CategoryTreeResponse,
+  path: string[]
+): AttributeDefinition[] {
+  const definitions = new Map(
+    tree.attributes.map((d) => [d.treeAttributeElement.treeId, d])
+  );
+
+  return getAllAttributesForPath(tree.categoryNode, path).map((ref) => {
+    const definition = definitions.get(ref.treeAttributeId);
+    return {
+      ...ref,
+      label: definition?.treeAttributeElement.label ?? ref.code,
+      values: definition?.values.map(({ code, label }) => ({ code, label })) ?? [],
+    };
   });
 }
 

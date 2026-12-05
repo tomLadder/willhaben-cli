@@ -50,7 +50,7 @@ willhaben categories list BOOKSFILMANDMUSIC NON_FICTION_BOOKS
 willhaben categories search "smartphone"
 willhaben categories search "fahrrad"
 
-# Get category details and required attributes
+# Get category details, its attributes and their allowed value codes
 willhaben categories info BOOKSFILMANDMUSIC NON_FICTION_BOOKS
 ```
 
@@ -98,7 +98,7 @@ Create a JSON file with the listing details:
 | `delivery` | string[] | `["PICKUP"]`, `["Versand"]`, or both |
 | `images` | string[] | Image files (jpg, png, gif, webp), relative to the template file. First is the cover |
 | `street` | string | Street address |
-| `attributes` | object | Category-specific attributes |
+| `attributes` | object | Category-specific attributes: attribute code → value code (an array for multi-select). `categories info` lists them with their allowed values |
 | `contactInfo.name` | string | Contact name override |
 | `skipValidation` | boolean | Skip client-side validation |
 
@@ -215,7 +215,7 @@ willhaben whoami || willhaben login
 willhaben categories search "buch"
 # Output shows: BOOKSFILMANDMUSIC > NON_FICTION_BOOKS
 
-# 3. Check category attributes
+# 3. Check category attributes and their allowed values
 willhaben categories info BOOKSFILMANDMUSIC NON_FICTION_BOOKS
 
 # 4. Create template file (listing.json)
@@ -261,13 +261,13 @@ Common errors and solutions:
 | "You must be logged in" | Run `willhaben login` |
 | "Category path not found" | Use `willhaben categories search` to find correct path |
 | "Template missing required fields" | Check required fields in template |
-| "Failed to publish" | Check category-specific required attributes |
+| "Failed to publish" | Check category-specific required attributes with `categories info` |
 
 ## Tips for LLMs
 
 1. **Always use `--json`** for programmatic parsing
 2. **Search categories first** before creating listings - category codes are not guessable
-3. **Check `categories info`** to see required attributes for specific categories
+3. **Check `categories info`** to see a category's required attributes and their allowed value codes (`--json` lists every value; text output cuts long lists such as brands)
 4. **Location IDs are required** - use the table above or ask the user for their district
 5. **Images are uploaded separately** after the listing is created
 6. **Price 0** means "Zu verschenken" (free/giveaway)

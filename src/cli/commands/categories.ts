@@ -4,12 +4,22 @@ import ora from "ora";
 import {
   getCategoryTree,
   findCategoryByPath,
-  getAllAttributesForPath,
+  getAttributeDefinitions,
   searchCategories,
+  COMMON_ATTRIBUTES,
   type CategoryTreeResponse,
   type CategoryNode,
-  type AttributeReference,
+  type AttributeDefinition,
 } from "../../api/categories.js";
+
+// Attributes a listing template sets through its own fields instead of `attributes`
+const TEMPLATE_FIELDS: Record<string, string> = {
+  [COMMON_ATTRIBUTES.CONDITION]: "condition",
+  [COMMON_ATTRIBUTES.DELIVERY]: "delivery",
+};
+
+// Longer value lists (brands run into the thousands) are cut in the text output
+const MAX_VALUES_SHOWN = 15;
 
 let cachedTree: CategoryTreeResponse | null = null;
 
@@ -32,10 +42,38 @@ async function loadCategoryTree(): Promise<CategoryTreeResponse | null> {
   return null;
 }
 
-function formatAttribute(attr: AttributeReference): void {
+function formatAttribute(attr: AttributeDefinition): void {
   const required = attr.required ? chalk.red("*") : "";
   const type = chalk.dim(`[${attr.selectionType}]`);
-  console.log(`  ${chalk.cyan(attr.code)}${required} ${type}`);
+  const field = TEMPLATE_FIELDS[attr.code];
+  const fieldNote = field ? chalk.dim(` (template field "${field}")`) : "";
+  console.log(`  ${chalk.cyan(attr.code)}${required} ${attr.label} ${type}${fieldNote}`);
+
+  const shown = attr.values.slice(0, MAX_VALUES_SHOWN);
+  const codeWidth = Math.max(0, ...shown.map((v) => v.code.length));
+  for (const value of shown) {
+    console.log(`    ${value.code.padEnd(codeWidth)}  ${chalk.dim(value.label)}`);
+  }
+  if (attr.values.length > MAX_VALUES_SHOWN) {
+    console.log(chalk.dim(`    ... and ${attr.values.length - MAX_VALUES_SHOWN} more (--json lists all)`));
+  }
+}
+
+// A template skeleton with every required attribute; values are placeholders to replace
+function getTemplateExample(categoryPath: string[], required: AttributeDefinition[]): object {
+  const template: Record<string, unknown> = { categoryPath };
+  const attributes: Record<string, string | string[]> = {};
+
+  for (const attr of required) {
+    const placeholder = `<${attr.code} value>`;
+    const value = attr.selectionType === "MULTI_SELECT" ? [placeholder] : placeholder;
+    const field = TEMPLATE_FIELDS[attr.code];
+    if (field) template[field] = value;
+    else attributes[attr.code] = value;
+  }
+
+  if (Object.keys(attributes).length > 0) template.attributes = attributes;
+  return template;
 }
 
 function formatCategoryNode(node: CategoryNode, indent = 0): void {
@@ -128,7 +166,7 @@ export function registerCategoryCommands(program: Command): void {
 
   categories
     .command("info <path...>")
-    .description("Show category details and required attributes")
+    .description("Show category details and its attributes with their allowed values")
     .option("--json", "Output as JSON")
     .action(async (pathParts: string[], opts) => {
       const tree = await loadCategoryTree();
@@ -140,7 +178,7 @@ export function registerCategoryCommands(program: Command): void {
         process.exit(1);
       }
 
-      const attributes = getAllAttributesForPath(tree.categoryNode, pathParts);
+      const attributes = getAttributeDefinitions(tree, pathParts);
 
       if (opts.json) {
         console.log(JSON.stringify({ category: node, attributes }, null, 2));
@@ -181,11 +219,8 @@ export function registerCategoryCommands(program: Command): void {
         console.log();
       }
 
-      // Show template example
       console.log(chalk.bold("Template example:"));
-      console.log(chalk.dim(JSON.stringify({
-        categoryPath: pathParts,
-      }, null, 2)));
+      console.log(chalk.dim(JSON.stringify(getTemplateExample(pathParts, requiredAttrs), null, 2)));
       console.log();
     });
 
