@@ -1,416 +1,275 @@
 import { exec } from "child_process";
 import { promisify } from "util";
-import * as http from "http";
-import { SSO_URL } from "./client.js";
+import { refreshSession } from "./client.js";
 import {
-  setAuthTokens,
-  setUserInfo,
-  clearAuth,
-  getUserInfo,
-  getAuthTokens,
+  endSession,
+  exchangeCode,
+  generateRandomToken,
+  getAuthUrl,
+  getCallbackUrl,
+  getCodeChallenge,
+  getLogoutUrl,
+  getSessionId,
+} from "./oidc.js";
+import { startLoginServer, type LoginServer } from "./login-server.js";
+import {
+  getLoginPage,
+  getManualLoginPage,
+  type LoginPageAccount,
+  type LoginStatus,
+} from "./login-page.js";
+import {
+  addAccount,
+  findAccount,
+  getAccount,
+  getAccounts,
+  getActiveAccount,
+  removeAccount,
+  setActiveAccount,
 } from "../store/config.js";
-import {
-  registerUrlScheme,
-  isUrlSchemeRegistered,
-} from "../utils/url-scheme.js";
-import type { UserInfo, ApiResponse } from "../types/index.js";
+import { registerUrlScheme, isUrlSchemeRegistered } from "../utils/url-scheme.js";
+import type { Account, ApiResponse, AuthTokens, LoginAction, UserInfo } from "../types/index.js";
 
 const execAsync = promisify(exec);
 
-// Local callback server port
-const CALLBACK_PORT = 8377;
+const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
 
-// The app's official redirect URI
-const APP_REDIRECT_URI = "willhaben-app://willhaben.at/token";
-
-// OAuth PKCE helpers
-function generateCodeVerifier(): string {
-  const array = new Uint8Array(32);
-  crypto.getRandomValues(array);
-  return base64UrlEncode(array);
+export interface LoginResult {
+  user: UserInfo;
+  action: LoginAction;
 }
 
-async function generateCodeChallenge(verifier: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(verifier);
-  const hash = await crypto.subtle.digest("SHA-256", data);
-  return base64UrlEncode(new Uint8Array(hash));
-}
+type LoginOutcome = { kind: "callback"; params: URLSearchParams } | { kind: "use"; email: string };
 
-function base64UrlEncode(buffer: Uint8Array): string {
-  let binary = "";
-  for (const byte of buffer) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function parseJwt(token: string): Record<string, unknown> {
-  const base64Url = token.split(".")[1];
-  const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-  const jsonPayload = decodeURIComponent(
-    atob(base64)
-      .split("")
-      .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-      .join("")
-  );
-  return JSON.parse(jsonPayload);
-}
-
-interface TokenResponse {
-  access_token: string;
-  refresh_token: string;
-  expires_in: number;
-  refresh_expires_in: number;
-  token_type: string;
-  id_token: string;
-}
-
-// Start a local server to receive the callback
-function startCallbackServer(useAutoMode: boolean): Promise<{
-  server: http.Server;
-  codePromise: Promise<string | null>;
-}> {
-  let resolveCode: (code: string | null) => void;
-  const codePromise = new Promise<string | null>((resolve) => {
-    resolveCode = resolve;
-  });
-
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url || "", `http://127.0.0.1:${CALLBACK_PORT}`);
-
-    if (url.pathname === "/submit") {
-      // Callback from URL handler or manual submission
-      const code = url.searchParams.get("code");
-      res.writeHead(200, { "Content-Type": "text/plain" });
-      res.end("OK");
-      if (code) {
-        resolveCode!(code);
-      }
-    } else if (url.pathname === "/" && !useAutoMode) {
-      // Manual fallback page - only shown when URL scheme not registered
-      res.writeHead(200, { "Content-Type": "text/html" });
-      res.end(getManualLoginPage());
-    } else if (url.pathname === "/") {
-      // Auto mode - show waiting page
-      res.writeHead(200, { "Content-Type": "text/html" });
-      res.end(getWaitingPage());
-    } else {
-      res.writeHead(404);
-      res.end("Not found");
-    }
-  });
-
-  server.listen(CALLBACK_PORT, "127.0.0.1");
-
-  // Track connections so we can close them
-  const connections = new Set<import("net").Socket>();
-  server.on("connection", (conn) => {
-    connections.add(conn);
-    conn.on("close", () => connections.delete(conn));
-  });
-
-  // Timeout after 5 minutes
-  const timeout = setTimeout(() => {
-    resolveCode!(null);
-  }, 300000);
-
-  // Add method to force close all connections
-  (server as any).closeAll = () => {
-    clearTimeout(timeout);
-    server.close();
-    for (const conn of connections) {
-      conn.destroy();
-    }
-  };
-
-  return Promise.resolve({ server, codePromise });
-}
-
-function getWaitingPage(): string {
-  return `<!DOCTYPE html>
-<html>
-<head>
-  <title>Willhaben Login</title>
-  <style>
-    body { font-family: system-ui; max-width: 500px; margin: 50px auto; padding: 20px; text-align: center; }
-    h1 { color: #e5322e; }
-    .spinner { border: 4px solid #f3f3f3; border-top: 4px solid #e5322e; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 30px auto; }
-    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-    .success { display: none; }
-    .success h2 { color: #28a745; }
-  </style>
-</head>
-<body>
-  <h1>Willhaben CLI Login</h1>
-  <div id="waiting">
-    <div class="spinner"></div>
-    <p>Waiting for login to complete...</p>
-    <p style="color: #666; font-size: 14px;">Complete the login in the other browser tab.</p>
-  </div>
-  <div id="success" class="success">
-    <h2>Login successful!</h2>
-    <p>You can close this window and return to the terminal.</p>
-  </div>
-  <script>
-    // Poll to check if login completed
-    setInterval(async () => {
-      try {
-        const res = await fetch('/status');
-        if (res.status === 404) {
-          // Server closed = login done
-          document.getElementById('waiting').style.display = 'none';
-          document.getElementById('success').style.display = 'block';
-        }
-      } catch {
-        document.getElementById('waiting').style.display = 'none';
-        document.getElementById('success').style.display = 'block';
-      }
-    }, 1000);
-  </script>
-</body>
-</html>`;
-}
-
-function getManualLoginPage(): string {
-  return `<!DOCTYPE html>
-<html>
-<head>
-  <title>Willhaben Login</title>
-  <style>
-    body { font-family: system-ui; max-width: 500px; margin: 50px auto; padding: 20px; }
-    h1 { color: #e5322e; }
-    .code-input { width: 100%; padding: 10px; font-size: 16px; margin: 10px 0; box-sizing: border-box; }
-    button { background: #e5322e; color: white; border: none; padding: 12px 24px; font-size: 16px; cursor: pointer; }
-    button:hover { background: #c52a27; }
-    .instructions { background: #f5f5f5; padding: 15px; border-radius: 5px; margin: 20px 0; }
-    .success { color: green; display: none; }
-  </style>
-</head>
-<body>
-  <h1>Willhaben CLI Login</h1>
-
-  <div class="instructions">
-    <p><strong>After logging in:</strong></p>
-    <ol>
-      <li>The browser will redirect to <code>willhaben-app://...</code></li>
-      <li>Copy the <strong>code</strong> from the URL (after <code>code=</code>)</li>
-      <li>Paste it below</li>
-    </ol>
-    <p style="font-size: 14px; color: #666; margin-top: 10px;">
-      Tip: Run <code>willhaben setup</code> to enable automatic login handling.
-    </p>
-  </div>
-
-  <div id="form">
-    <input type="text" id="code" class="code-input" placeholder="Paste the code or full callback URL here..." autofocus>
-    <br>
-    <button onclick="submitCode()">Complete Login</button>
-  </div>
-
-  <div id="success" class="success">
-    <h2>Login successful!</h2>
-    <p>You can close this window.</p>
-  </div>
-
-  <script>
-    function submitCode() {
-      let input = document.getElementById('code').value.trim();
-
-      // Extract code if full URL was pasted
-      if (input.includes('code=')) {
-        const match = input.match(/code=([^&]+)/);
-        if (match) input = match[1];
-      }
-
-      if (!input) {
-        alert('Please enter the code');
-        return;
-      }
-
-      fetch('/submit?code=' + encodeURIComponent(input))
-        .then(() => {
-          document.getElementById('form').style.display = 'none';
-          document.getElementById('success').style.display = 'block';
-        });
-    }
-
-    document.getElementById('code').addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') submitCode();
-    });
-  </script>
-</body>
-</html>`;
-}
-
-export async function login(): Promise<ApiResponse<{ user: UserInfo }>> {
-  // Check if URL scheme is registered
-  const isRegistered = await isUrlSchemeRegistered();
-
-  // If not registered, try to register it
-  if (!isRegistered) {
+/**
+ * Log in through the browser. With the URL handler, the browser opens a local page that lists the
+ * stored accounts: it can switch the active one, re-authenticate one or add one (or, with none
+ * stored, sign in with the browser's willhaben account). Without it, the local page links the login
+ * and takes the code pasted from the callback URL.
+ * A logged-in account is stored next to the others and becomes the active one. Its session is an
+ * offline one, so it doesn't end when the browser logs out of willhaben.
+ * `email` pre-fills the login form; the browser is logged out first, so that account can log in.
+ */
+export async function login(email?: string): Promise<ApiResponse<LoginResult>> {
+  let isAutoMode = await isUrlSchemeRegistered();
+  if (!isAutoMode) {
     try {
       console.log("Setting up automatic login handling...");
       await registerUrlScheme();
       console.log("URL handler registered successfully.\n");
-    } catch (err) {
+      isAutoMode = true;
+    } catch {
       console.log("Note: Could not register URL handler. Using manual mode.\n");
     }
   }
 
-  const useAutoMode = await isUrlSchemeRegistered();
+  const codeVerifier = generateRandomToken();
+  const codeChallenge = await getCodeChallenge(codeVerifier);
+  // Callbacks without the login's state don't count, so other websites can't submit any
+  const loginState = generateRandomToken();
+  const logoutState = generateRandomToken();
+  const useToken = generateRandomToken();
 
-  const codeVerifier = generateCodeVerifier();
-  const codeChallenge = await generateCodeChallenge(codeVerifier);
+  const received = Promise.withResolvers<LoginOutcome | null>();
+  let page = "";
+  let status: LoginStatus = { phase: "waiting", logouts: 0 };
+  let accounts: LoginPageAccount[] = [];
 
-  // Start local callback server
-  const { server, codePromise } = await startCallbackServer(useAutoMode);
-
-  const authUrl = new URL(
-    `${SSO_URL}/auth/realms/willhaben/protocol/openid-connect/auth`
-  );
-  authUrl.searchParams.set("wh-theme", "dark");
-  authUrl.searchParams.set("code_challenge", codeChallenge);
-  authUrl.searchParams.set("code_challenge_method", "S256");
-  authUrl.searchParams.set("response_type", "code");
-  authUrl.searchParams.set("client_id", "apps");
-  authUrl.searchParams.set("scope", "openid wh-login-token");
-  authUrl.searchParams.set("redirect_uri", APP_REDIRECT_URI);
-
-  const platform = process.platform;
-  const openCmd =
-    platform === "darwin"
-      ? "open"
-      : platform === "win32"
-        ? "start"
-        : "xdg-open";
-
-  if (useAutoMode) {
-    console.log("Opening browser for login...");
-    console.log("You will be redirected back automatically after login.\n");
-  } else {
-    console.log("Opening browser for login...");
-    console.log("After logging in, copy the code from the callback URL.\n");
-  }
-
+  let server: LoginServer;
   try {
-    // Open the SSO login page
-    await execAsync(`${openCmd} "${authUrl.toString()}"`);
-
-    // In manual mode, also open the helper page
-    if (!useAutoMode) {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      await execAsync(`${openCmd} "http://127.0.0.1:${CALLBACK_PORT}/"`);
-    }
-  } catch {
-    console.log("Could not open browser automatically.");
-    console.log(`Please open: ${authUrl.toString()}\n`);
-  }
-
-  // Wait for code
-  const code = await codePromise;
-  (server as any).closeAll();
-
-  if (!code) {
-    return {
-      success: false,
-      error: { code: "TIMEOUT", message: "Login timed out or cancelled" },
-    };
-  }
-
-  // Exchange code for tokens
-  try {
-    const tokenResponse = await fetch(
-      `${SSO_URL}/auth/realms/willhaben/protocol/openid-connect/token`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({
-          client_id: "apps",
-          redirect_uri: APP_REDIRECT_URI,
-          code,
-          scope: "openid wh-login-token",
-          grant_type: "authorization_code",
-          code_verifier: codeVerifier,
-        }),
-      }
-    );
-
-    if (!tokenResponse.ok) {
-      const error = await tokenResponse.text();
-      return {
-        success: false,
-        error: { code: "TOKEN_ERROR", message: `Token exchange failed: ${error}` },
-      };
-    }
-
-    const tokens: TokenResponse = await tokenResponse.json();
-
-    // Parse user info from JWT
-    const claims = parseJwt(tokens.access_token);
-    const user: UserInfo = {
-      id: String(claims["wh:userId"]),
-      email: String(claims.email),
-      name: String(claims.given_name || claims.name || ""),
-    };
-
-    // Store tokens
-    await setAuthTokens({
-      accessToken: tokens.access_token,
-      refreshToken: tokens.refresh_token,
-      expiresAt: Date.now() + tokens.expires_in * 1000,
-      // 0 means the refresh token doesn't expire on its own
-      refreshExpiresAt: tokens.refresh_expires_in
-        ? Date.now() + tokens.refresh_expires_in * 1000
-        : undefined,
-    });
-    await setUserInfo(user);
-
-    return { success: true, data: { user } };
-  } catch (err) {
-    return {
-      success: false,
-      error: {
-        code: "ERROR",
-        message: err instanceof Error ? err.message : String(err),
+    server = await startLoginServer({
+      getPage: () => page,
+      getStatus: () => status,
+      onCallback(params) {
+        const state = params.get("state");
+        if (state === logoutState) {
+          status = { ...status, logouts: status.logouts + 1 };
+        } else if (state === loginState) {
+          received.resolve({ kind: "callback", params });
+        }
       },
-    };
+      onUse(params) {
+        const account = accounts.find((a) => a.id === params.get("id"));
+        if (params.get("token") !== useToken || !account || account.session === "expired") return false;
+        received.resolve({ kind: "use", email: account.email });
+        return true;
+      },
+    });
+  } catch (err) {
+    return fail("SERVER_ERROR", err instanceof Error ? err.message : String(err));
   }
+
+  const storedAccounts = await getAccounts();
+  const loginForm = (loginHint?: string) =>
+    getAuthUrl({ codeChallenge, state: loginState, email: loginHint, prompt: "login" });
+  // Logs in whichever account the browser is logged in to, or shows the form if none
+  const browserAccountLogin = getAuthUrl({ codeChallenge, state: loginState });
+  if (isAutoMode) {
+    accounts = await checkSessions(storedAccounts);
+    const browserLogoutUrl = getLogoutUrl(logoutState);
+    const addAccount = [browserLogoutUrl, loginForm(email)];
+    page = getLoginPage({
+      accounts,
+      // With an email, that account is meant, not whichever the browser is logged in to
+      signIn: email ? addAccount : [browserAccountLogin],
+      addAccount,
+      reauthenticate: Object.fromEntries(
+        accounts
+          .filter((account) => account.session === "expired")
+          .map((account) => [account.id, [browserLogoutUrl, loginForm(account.email)]])
+      ),
+      useToken,
+    });
+    console.log("Opening the login page in your browser...\n");
+  } else {
+    // With a stored account or an email, another account than the browser's is meant
+    const isOtherAccount = storedAccounts.length > 0 || email !== undefined;
+    page = getManualLoginPage({
+      logoutUrl: isOtherAccount ? getLogoutUrl() : undefined,
+      loginUrl: isOtherAccount ? loginForm(email) : browserAccountLogin,
+      callbackUrl: getCallbackUrl(loginState),
+    });
+    console.log("Opening the login page in your browser. After logging in, paste the code there.\n");
+  }
+  await openInBrowser(server.url);
+
+  const timeout = setTimeout(() => received.resolve(null), LOGIN_TIMEOUT_MS);
+  const outcome = await received.promise;
+  clearTimeout(timeout);
+
+  const result: ApiResponse<LoginResult> = !outcome
+    ? fail("TIMEOUT", "Login timed out or cancelled")
+    : outcome.kind === "use"
+      ? toLoginResult(await switchAccount(outcome.email))
+      : await completeLogin(outcome.params, codeVerifier);
+
+  if (isAutoMode) {
+    status = result.success && result.data
+      ? { phase: "done", logouts: status.logouts, email: result.data.user.email, action: result.data.action }
+      : { phase: "failed", logouts: status.logouts, message: result.error?.message || "Login failed" };
+    // Let the page show the outcome and close the willhaben window before the server goes away
+    await server.waitForStatusRequest(5000);
+  }
+  server.close();
+  return result;
 }
 
-export async function logout(): Promise<ApiResponse<void>> {
-  await clearAuth();
-  return { success: true };
+// One after another: each refresh rewrites the config file
+async function checkSessions(stored: Account[]): Promise<LoginPageAccount[]> {
+  const activeId = (await getActiveAccount())?.user.id;
+  const accounts: LoginPageAccount[] = [];
+  for (const account of stored) {
+    const { user } = account;
+    const { state } = await checkSession(account);
+    accounts.push({ id: user.id, email: user.email, name: user.name, active: user.id === activeId, session: state });
+  }
+  return accounts;
 }
 
-export async function whoami(): Promise<ApiResponse<UserInfo>> {
-  // First try to get from cache
-  const cachedUser = await getUserInfo();
-  if (cachedUser) {
-    return { success: true, data: cachedUser };
+function toLoginResult(switched: ApiResponse<SwitchResult>): ApiResponse<LoginResult> {
+  return switched.success && switched.data
+    ? { success: true, data: { user: switched.data.user, action: "switch" } }
+    : { success: false, error: switched.error };
+}
+
+export type SessionCheck =
+  | { state: "valid"; tokens: AuthTokens }
+  | { state: "expired" }
+  // willhaben couldn't be reached or failed
+  | { state: "unknown"; error: string };
+
+/** Check a stored account's session by refreshing it: willhaben confirms it, and it is extended. */
+export async function checkSession(account: Account): Promise<SessionCheck> {
+  let tokens: AuthTokens | null;
+  try {
+    tokens = await refreshSession(account);
+  } catch (err) {
+    return { state: "unknown", error: err instanceof Error ? err.message : String(err) };
+  }
+  return tokens ? { state: "valid", tokens } : { state: "expired" };
+}
+
+/** Exchange the callback's code for tokens and store the account. */
+async function completeLogin(
+  callback: URLSearchParams,
+  codeVerifier: string
+): Promise<ApiResponse<LoginResult>> {
+  const code = callback.get("code");
+  if (!code) {
+    const message = callback.get("error_description") || callback.get("error") || "Login failed";
+    return fail("LOGIN_ERROR", stripControlCharacters(message));
   }
 
-  // Try to parse from token
-  const tokens = await getAuthTokens();
-  if (tokens) {
-    try {
-      const claims = parseJwt(tokens.accessToken);
-      const user: UserInfo = {
-        id: String(claims["wh:userId"]),
-        email: String(claims.email),
-        name: String(claims.given_name || claims.name || ""),
-      };
-      await setUserInfo(user);
-      return { success: true, data: user };
-    } catch {
-      // Token parse failed
-    }
+  let account: Account;
+  try {
+    account = await exchangeCode(code, codeVerifier);
+  } catch (err) {
+    return fail("TOKEN_ERROR", err instanceof Error ? err.message : String(err));
   }
 
-  return {
-    success: false,
-    error: { code: "NOT_LOGGED_IN", message: "Not logged in" },
-  };
+  const replaced = await getAccount(account.user.id);
+  await addAccount(account);
+  // A new login of a stored account replaces its session; end the old one at willhaben, unless
+  // willhaben continued that session (same id) instead of starting a new one
+  if (replaced && getSessionId(replaced.auth.refreshToken) !== getSessionId(account.auth.refreshToken)) {
+    await endSession(replaced.auth.refreshToken);
+  }
+  return { success: true, data: { user: account.user, action: "login" } };
+}
+
+export interface SwitchResult {
+  user: UserInfo;
+  wasActive: boolean;
+}
+
+/** Make a stored account the active one, if willhaben confirms its session (which extends it). */
+export async function switchAccount(email: string): Promise<ApiResponse<SwitchResult>> {
+  const account = await findAccount(email);
+  if (!account) return fail("UNKNOWN_ACCOUNT", `No account "${email}" is logged in`);
+
+  const session = await checkSession(account);
+  if (session.state === "unknown") return fail("NETWORK_ERROR", session.error);
+  if (session.state === "expired") return fail("SESSION_EXPIRED", `The session of ${account.user.email} has expired`);
+
+  const wasActive = (await getActiveAccount())?.user.id === account.user.id;
+  await setActiveAccount(account.user.id);
+  return { success: true, data: { user: account.user, wasActive } };
+}
+
+/**
+ * Log out a stored account (the active one by default): its session at willhaben is ended
+ * and it is removed locally, also when willhaben can't be reached.
+ */
+export async function logout(
+  email?: string
+): Promise<ApiResponse<{ user: UserInfo; sessionEnded: boolean }>> {
+  const account = email ? await findAccount(email) : await getActiveAccount();
+  if (!account) {
+    return email
+      ? fail("UNKNOWN_ACCOUNT", `No account "${email}" is logged in`)
+      : fail("NOT_LOGGED_IN", "Not logged in");
+  }
+
+  const sessionEnded = await endSession(account.auth.refreshToken);
+  await removeAccount(account.user.id);
+  return { success: true, data: { user: account.user, sessionEnded } };
+}
+
+function fail<T>(code: string, message: string): ApiResponse<T> {
+  return { success: false, error: { code, message } };
+}
+
+// Text from a callback URL comes from outside: keep it from controlling the terminal
+function stripControlCharacters(text: string): string {
+  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+}
+
+async function openInBrowser(url: string): Promise<void> {
+  const openCmd =
+    process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
+  try {
+    await execAsync(`${openCmd} "${url}"`);
+  } catch {
+    console.log(`Could not open the browser. Please open: ${url}\n`);
+  }
 }

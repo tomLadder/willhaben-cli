@@ -8,6 +8,11 @@ const execAsync = promisify(exec);
 
 const SCHEME = "willhaben-app";
 const APP_NAME = "Willhaben CLI";
+// Bump when the macOS handler app changes (also the port), so installed handlers count as outdated and get replaced
+const MACOS_HANDLER_VERSION = "2";
+
+/** Port of the local server the handler forwards callbacks to, at http://127.0.0.1:<port>/submit */
+export const CALLBACK_PORT = 8377;
 
 /**
  * Get the path to the CLI executable
@@ -41,14 +46,10 @@ async function registerMacOS(): Promise<void> {
   const appDir = path.join(os.homedir(), "Applications", "WillhabenURLHandler.app");
   const tempScript = "/tmp/willhaben-handler.applescript";
 
-  // Create AppleScript that handles URL scheme callbacks
+  // Forward the whole callback URL to the local server; quoted form keeps the URL from being
+  // interpreted by the shell, and `|| true` avoids an error dialog if the CLI no longer listens
   const appleScript = `on open location theURL
-    -- Extract code from URL and forward to local server
-    set theCode to do shell script "echo " & quoted form of theURL & " | sed -n 's/.*code=\\\\([^&]*\\\\).*/\\\\1/p'"
-
-    if theCode is not "" then
-        do shell script "curl -s 'http://127.0.0.1:8377/submit?code=" & theCode & "'"
-    end if
+    do shell script "curl -s --get --data-urlencode " & quoted form of ("url=" & theURL) & " http://127.0.0.1:${CALLBACK_PORT}/submit || true"
 end open location
 `;
 
@@ -82,6 +83,9 @@ end open location
   // Register with Launch Services
   await execAsync(`/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${appDir}"`);
 
+  // Last, so a failed registration doesn't count as an installed handler
+  await execAsync(`/usr/libexec/PlistBuddy -c "Add :WillhabenHandlerVersion string ${MACOS_HANDLER_VERSION}" "${plistPath}"`);
+
   // Cleanup temp file
   await fs.unlink(tempScript).catch(() => {});
 }
@@ -103,11 +107,12 @@ async function unregisterMacOS(): Promise<void> {
   }
 }
 
+// An installed handler of an older version doesn't count as registered
 async function isRegisteredMacOS(): Promise<boolean> {
-  const appDir = path.join(os.homedir(), "Applications", "WillhabenURLHandler.app");
+  const plistPath = path.join(os.homedir(), "Applications", "WillhabenURLHandler.app", "Contents", "Info.plist");
   try {
-    await fs.access(appDir);
-    return true;
+    const { stdout } = await execAsync(`/usr/libexec/PlistBuddy -c "Print :WillhabenHandlerVersion" "${plistPath}"`);
+    return stdout.trim() === MACOS_HANDLER_VERSION;
   } catch {
     return false;
   }
@@ -250,26 +255,11 @@ export async function isUrlSchemeRegistered(): Promise<boolean> {
 }
 
 /**
- * Parse a callback URL and extract the authorization code
+ * Forward a callback URL (willhaben-app://willhaben.at/token?...) to the local auth server
  */
-export function parseCallbackUrl(url: string): string | null {
+export async function forwardCallback(callbackUrl: string): Promise<boolean> {
   try {
-    // URL format: willhaben-app://willhaben.at/token?code=XXX&...
-    const parsed = new URL(url);
-    return parsed.searchParams.get("code");
-  } catch {
-    // Try to extract code directly if URL parsing fails
-    const match = url.match(/[?&]code=([^&]+)/);
-    return match ? match[1] : null;
-  }
-}
-
-/**
- * Forward the callback code to the local auth server
- */
-export async function forwardCallback(code: string, port: number = 8377): Promise<boolean> {
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}/submit?code=${encodeURIComponent(code)}`);
+    const response = await fetch(`http://127.0.0.1:${CALLBACK_PORT}/submit?url=${encodeURIComponent(callbackUrl)}`);
     return response.ok;
   } catch {
     return false;

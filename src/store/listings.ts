@@ -1,29 +1,31 @@
 import { join } from "path";
 import { readFile, writeFile } from "fs/promises";
 import type { Listing, ListingsCache } from "../types/index.js";
-import { CONFIG_DIR } from "./config.js";
+import { CONFIG_DIR, getActiveAccount } from "./config.js";
 
 const LISTINGS_FILE = join(CONFIG_DIR, "listings.json");
 
-const EMPTY_CACHE: ListingsCache = {
-  listings: [],
-  lastUpdated: new Date().toISOString(),
-};
+function createEmptyCache(): ListingsCache {
+  return { listings: [], lastUpdated: new Date().toISOString() };
+}
 
 export async function loadListingsCache(): Promise<ListingsCache> {
   try {
     const data = await readFile(LISTINGS_FILE, "utf-8");
-    return JSON.parse(data);
+    const cache: ListingsCache = JSON.parse(data);
+    const accountId = (await getActiveAccount())?.user.id;
+    return accountId && cache.accountId === accountId ? cache : createEmptyCache();
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return EMPTY_CACHE;
+      return createEmptyCache();
     }
     throw err;
   }
 }
 
 export async function saveListingsCache(cache: ListingsCache): Promise<void> {
-  await writeFile(LISTINGS_FILE, JSON.stringify(cache, null, 2));
+  const accountId = (await getActiveAccount())?.user.id;
+  await writeFile(LISTINGS_FILE, JSON.stringify({ ...cache, accountId }, null, 2));
 }
 
 export async function getCachedListings(): Promise<Listing[]> {
@@ -64,7 +66,7 @@ export async function removeCachedListing(id: string): Promise<void> {
 }
 
 export async function clearListingsCache(): Promise<void> {
-  await saveListingsCache(EMPTY_CACHE);
+  await saveListingsCache(createEmptyCache());
 }
 
 export async function getCacheAge(): Promise<number> {

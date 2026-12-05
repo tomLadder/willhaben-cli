@@ -165,9 +165,11 @@ willhaben activate <id>
 
 | Command | Description |
 |---------|-------------|
-| `willhaben login` | Authenticate with willhaben |
-| `willhaben logout` | Clear stored credentials |
-| `willhaben whoami` | Display current user info |
+| `willhaben login` | Open the login page: add, re-authenticate or switch accounts |
+| `willhaben login <email>` | Switch to a logged-in account (otherwise opens the login page) |
+| `willhaben logout [email]` | Logout from the active account, or a given one |
+| `willhaben whoami` | Display the active account |
+| `willhaben accounts` | List logged-in accounts |
 
 ### Listings
 
@@ -526,7 +528,6 @@ The API was reverse-engineered from the willhaben mobile app using [mitmproxy](h
 - [ ] Watch mode for listing changes
 - [ ] Message inbox support
 - [ ] Statistics and analytics
-- [ ] Multiple account support
 
 ---
 

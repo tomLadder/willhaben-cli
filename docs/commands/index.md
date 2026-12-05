@@ -6,9 +6,10 @@ Quick reference for all willhaben-cli commands.
 
 | Command | Description |
 |---------|-------------|
-| [`login`](/commands/login) | Authenticate with willhaben |
-| [`logout`](/commands/logout) | Clear stored credentials |
+| [`login`](/commands/login) | Authenticate with willhaben, or switch accounts |
+| [`logout`](/commands/logout) | Logout from the active account, or a given one |
 | [`whoami`](/commands/whoami) | Show current user info |
+| [`accounts`](/commands/accounts) | List logged-in accounts |
 
 ## Listings
 

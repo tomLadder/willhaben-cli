@@ -1,15 +1,13 @@
-import { getAuthTokens, setAuthTokens, isTokenExpired } from "../store/config.js";
+import { getActiveAccount, getAuthTokens, setAccountTokens } from "../store/config.js";
 import { getApplicationToken } from "./application-token.js";
 import { getClientHeaders } from "./headers.js";
-import type { ApiError, ApiResponse } from "../types/index.js";
+import { refreshTokens } from "./oidc.js";
+import type { Account, ApiError, ApiResponse, AuthTokens } from "../types/index.js";
 
 // API base URLs
-const SSO_URL = "https://sso.willhaben.at";
 const PUBLIC_API_URL = "https://publicapi.willhaben.at";
 const REST_API_URL = "https://api.willhaben.at/restapi/v2";
 const SEARCH_API_URL = "https://ad-search.willhaben.at/restapi/v2";
-
-const TOKEN_URL = `${SSO_URL}/auth/realms/willhaben/protocol/openid-connect/token`;
 
 export const SESSION_EXPIRED_ERROR: ApiError = {
   code: "SESSION_EXPIRED",
@@ -17,53 +15,28 @@ export const SESSION_EXPIRED_ERROR: ApiError = {
 };
 
 /**
- * Refresh the access token. Keycloak rotates refresh tokens, so the new
- * refresh token must be stored too, otherwise the session dies once the
- * original refresh token expires.
- * Returns the new access token, or null if the session can't be refreshed.
+ * Refresh a stored account's session and store the new tokens, also the rotated refresh token.
+ * Returns them, or null if willhaben rejected the session (expired or ended).
+ * Throws if willhaben can't be reached.
  */
-export async function refreshAccessToken(): Promise<string | null> {
-  const tokens = await getAuthTokens();
-  if (!tokens) return null;
-
-  try {
-    const response = await fetch(TOKEN_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: "apps",
-        grant_type: "refresh_token",
-        refresh_token: tokens.refreshToken,
-        scope: "openid",
-      }),
-    });
-
-    if (!response.ok) return null;
-
-    const data = await response.json();
-    await setAuthTokens({
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token ?? tokens.refreshToken,
-      expiresAt: Date.now() + data.expires_in * 1000,
-      refreshExpiresAt: data.refresh_expires_in
-        ? Date.now() + data.refresh_expires_in * 1000
-        : tokens.refreshExpiresAt,
-    });
-    return data.access_token;
-  } catch {
-    return null;
-  }
+export async function refreshSession(account: Account): Promise<AuthTokens | null> {
+  const tokens = await refreshTokens(account.auth);
+  if (tokens) await setAccountTokens(account.user.id, tokens);
+  return tokens;
 }
+
+// With a minute to spare for the request
+const EXPIRY_MARGIN_MS = 60_000;
 
 /**
  * Get a valid access token, refreshing it if needed.
  * Returns null if not logged in or the session has expired.
  */
 export async function getValidAccessToken(): Promise<string | null> {
-  const tokens = await getAuthTokens();
-  if (!tokens) return null;
-  if (await isTokenExpired()) return refreshAccessToken();
-  return tokens.accessToken;
+  const account = await getActiveAccount();
+  if (!account) return null;
+  if (Date.now() < account.auth.expiresAt - EXPIRY_MARGIN_MS) return account.auth.accessToken;
+  return (await refreshSession(account))?.accessToken ?? null;
 }
 
 interface RequestOptions {
@@ -203,4 +176,4 @@ export class ApiClient {
 }
 
 export const apiClient = new ApiClient(PUBLIC_API_URL);
-export { SSO_URL, PUBLIC_API_URL, REST_API_URL, SEARCH_API_URL };
+export { PUBLIC_API_URL, REST_API_URL, SEARCH_API_URL };
