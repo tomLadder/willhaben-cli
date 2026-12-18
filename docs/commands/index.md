@@ -32,7 +32,7 @@ Quick reference for all willhaben-cli commands.
 | Command | Description |
 |---------|-------------|
 | `activate <id>` | Put a draft live |
-| `republish <id>` | Republish an expired listing |
+| `republish <id> [--draft]` | Put an expired listing back up (as a new listing with a new id) |
 | `deactivate <id>` | Take a listing offline |
 | `reserve <id>` | Mark as reserved |
 | `unreserve <id>` | Remove reservation |

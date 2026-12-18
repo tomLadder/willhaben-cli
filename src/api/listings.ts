@@ -35,7 +35,7 @@ const ENDPOINTS = {
   markReserved: (id: string) => `/myatz/v1/bap/updatesalesinfo/${id}/5`,
   unreserve: (id: string) => `/myatz/v1/bap/updatesalesinfo/${id}/0`,
   delete: (id: string) => `/myatz/v1/bap/${id}`,
-  republish: (id: string) => `${REST_API_URL}/bap/copy/${id}`,
+  copy: (id: string) => `${REST_API_URL}/bap/copy/${id}`,
 
   // Create/Edit endpoints (REST API)
   saveDraft: `${REST_API_URL}/bap/save`,
@@ -327,13 +327,19 @@ export async function deleteListing(id: string): Promise<ApiResponse<void>> {
   return response;
 }
 
-export async function republishListing(id: string): Promise<ApiResponse<Listing>> {
-  const response = await apiClient.get<WillhabenAdvert>(ENDPOINTS.republish(id));
+/**
+ * Copy a listing into a new draft and return the draft's id.
+ *
+ * This is how willhaben puts an expired listing back up: the copy keeps
+ * title, text, price, category, attributes and images, gets a new id, and
+ * the original drops out of the listing overview. The draft goes live with
+ * `activateListing`.
+ */
+export async function copyListing(id: string): Promise<ApiResponse<string>> {
+  const response = await apiClient.post<EditAdResponse>(ENDPOINTS.copy(id));
 
   if (response.success && response.data) {
-    const listing = convertToListing(response.data, "Unknown");
-    await updateCachedListing(listing);
-    return { success: true, data: listing };
+    return { success: true, data: response.data.adId.toString() };
   }
 
   return { success: false, error: response.error };

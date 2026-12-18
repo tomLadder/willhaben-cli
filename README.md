@@ -179,7 +179,7 @@ willhaben activate <id>
 | `willhaben update <id>` | Update listing properties |
 | `willhaben delete <id>` | Delete a listing |
 | `willhaben activate <id>` | Put a draft live |
-| `willhaben republish <id>` | Republish an expired listing |
+| `willhaben republish <id> [--draft]` | Put an expired listing back up (as a new listing with a new id) |
 | `willhaben deactivate <id>` | Take a listing offline |
 | `willhaben reserve <id>` | Mark as reserved |
 | `willhaben unreserve <id>` | Remove reservation |
