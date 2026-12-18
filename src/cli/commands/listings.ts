@@ -36,6 +36,9 @@ async function requireAuth(): Promise<void> {
   }
 }
 
+// willhaben rejects larger pages of your own listings ("Fehlerhafte Anfrage-Parameter")
+const MAX_LIST_PAGE_SIZE = 100;
+
 function formatListing(listing: Listing, verbose = false): void {
   console.log(`${chalk.bold(listing.title)}`);
   console.log(`  ID: ${chalk.dim(listing.id)}`);
@@ -87,17 +90,22 @@ export function registerListingCommands(program: Command): void {
     .command("list")
     .description("List all your listings")
     .option("-p, --page <number>", "Page number", "1")
-    .option("-s, --size <number>", "Page size", "20")
+    .option("-s, --size <number>", `Page size (1–${MAX_LIST_PAGE_SIZE})`, "20")
     .option("--json", "Output as JSON")
     .action(async (opts) => {
       await requireAuth();
 
+      const pageSize = parseInt(opts.size);
+      if (!(pageSize >= 1 && pageSize <= MAX_LIST_PAGE_SIZE)) {
+        console.error(
+          chalk.red(`--size must be between 1 and ${MAX_LIST_PAGE_SIZE}; use --page for more listings.`)
+        );
+        process.exit(1);
+      }
+
       const spinner = ora("Fetching listings...").start();
 
-      const result = await listMyListings(
-        parseInt(opts.page),
-        parseInt(opts.size)
-      );
+      const result = await listMyListings(parseInt(opts.page), pageSize);
 
       if (result.success && result.data) {
         spinner.stop();
