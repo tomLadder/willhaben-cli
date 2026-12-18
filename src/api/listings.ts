@@ -952,28 +952,29 @@ export async function deleteAllImages(adId: string): Promise<ApiResponse<void>> 
  * Upload multiple images to a listing.
  * @param adId - The listing ID
  * @param imagePaths - Array of image file paths
+ * @returns All of the listing's images after the upload, not only the new ones
  */
 export async function uploadImages(
   adId: string,
   imagePaths: string[]
 ): Promise<ApiResponse<ImageListResponse>> {
-  const uploadedImages: AdvertImage[] = [];
+  // Each upload answers with all of the listing's images, so the last
+  // answer is the complete list
+  let listingImages: AdvertImage[] = [];
 
   for (const imagePath of imagePaths) {
     const result = await uploadImage(adId, imagePath);
     if (!result.success) {
       return result;
     }
-    if (result.data?.advertImage) {
-      uploadedImages.push(...result.data.advertImage);
-    }
+    listingImages = result.data?.advertImage ?? listingImages;
   }
 
   // Set image order after all uploads
-  if (uploadedImages.length > 0) {
+  if (listingImages.length > 0) {
     await setImageOrder(
       adId,
-      uploadedImages.map((img) => ({
+      listingImages.map((img) => ({
         id: img.id,
         reference: img.reference,
         referenceImageUrl: img.referenceImageUrl,
@@ -983,6 +984,6 @@ export async function uploadImages(
 
   return {
     success: true,
-    data: { advertImage: uploadedImages, floorPlans: [] },
+    data: { advertImage: listingImages, floorPlans: [] },
   };
 }

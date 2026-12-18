@@ -555,7 +555,11 @@ export function registerListingCommands(program: Command): void {
       const result = await uploadImages(id, imagePaths);
 
       if (result.success && result.data) {
-        spinner.succeed(chalk.green(`Successfully uploaded ${result.data.advertImage.length} image(s)!`));
+        spinner.succeed(
+          chalk.green(
+            `Uploaded ${imagePaths.length} image(s). The listing now has ${result.data.advertImage.length}:`
+          )
+        );
         for (const img of result.data.advertImage) {
           console.log(`  ${chalk.cyan(`#${img.id}`)} - ${img.thumbnailImageUrl}`);
         }
