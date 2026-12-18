@@ -324,6 +324,11 @@ export function registerListingCommands(program: Command): void {
           console.log(JSON.stringify(result.data, null, 2));
         } else {
           formatListing(result.data);
+          if (result.data.status === "inactive") {
+            console.log(
+              chalk.dim("\nwillhaben shows an edited listing as inactive for a few seconds while it processes the change.")
+            );
+          }
         }
       } else {
         spinner.fail(chalk.red("Failed to update listing"));
