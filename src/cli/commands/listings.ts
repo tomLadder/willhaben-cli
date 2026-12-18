@@ -10,7 +10,7 @@ import {
   createListing,
   updateListing,
   deleteListing,
-  republishListing,
+  copyListing,
   activateListing,
   deactivateListing,
   markListingSold,
@@ -371,29 +371,50 @@ export function registerListingCommands(program: Command): void {
 
   program
     .command("republish <id>")
-    .description("Republish an expired listing")
+    .description("Put an expired listing back up as a new listing with a new id")
+    .option("--draft", "Stop at the new draft (put it live later with `activate`)")
     .option("--json", "Output as JSON")
     .action(async (id: string, opts) => {
       await requireAuth();
 
-      const spinner = ora("Republishing listing...").start();
+      const spinner = ora("Copying listing...").start();
 
-      const result = await republishListing(id);
-
-      if (result.success && result.data) {
-        spinner.succeed(chalk.green("Listing republished successfully!"));
-
-        if (opts.json) {
-          console.log(JSON.stringify(result.data, null, 2));
-        } else {
-          formatListing(result.data);
-        }
-      } else {
-        spinner.fail(chalk.red("Failed to republish listing"));
-        console.error(
-          chalk.red(result.error?.message || "Unknown error occurred")
-        );
+      const copyResult = await copyListing(id);
+      if (!copyResult.success || !copyResult.data) {
+        spinner.fail(chalk.red("Failed to copy listing"));
+        console.error(chalk.red(copyResult.error?.message || "Unknown error occurred"));
         process.exit(1);
+      }
+      const newId = copyResult.data;
+
+      if (!opts.draft) {
+        spinner.text = "Publishing copy...";
+        const activateResult = await activateListing(newId);
+        if (!activateResult.success) {
+          spinner.fail(chalk.red(`Draft ${newId} created, but publishing it failed`));
+          console.error(chalk.red(activateResult.error?.message || "Unknown error occurred"));
+          console.error(chalk.dim(`Put it live later with \`willhaben activate ${newId}\`.`));
+          process.exit(1);
+        }
+      }
+
+      spinner.succeed(
+        chalk.green(
+          opts.draft
+            ? `Saved as draft ${newId}. Put it live with \`willhaben activate ${newId}\`.`
+            : `Republished as ${newId}.`
+        )
+      );
+
+      const listingResult = await getListing(newId);
+      if (!listingResult.success || !listingResult.data) {
+        console.error(chalk.dim(`Could not load the new listing: ${listingResult.error?.message || "unknown error"}`));
+        return;
+      }
+      if (opts.json) {
+        console.log(JSON.stringify(listingResult.data, null, 2));
+      } else {
+        formatListing(listingResult.data);
       }
     });
 
