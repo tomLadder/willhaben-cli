@@ -157,6 +157,19 @@ function statusFromId(statusId: number): Listing["status"] {
   return "inactive";
 }
 
+/**
+ * Rejoin a text that willhaben split into a teaser and the rest.
+ *
+ * willhaben cuts long texts at a word boundary and drops the whitespace
+ * there, so the parts need one back. Which whitespace it was (a space or a
+ * line break) isn't in the response; a space keeps the text readable.
+ */
+function joinSplitText(teaser: string, rest: string): string {
+  if (!teaser || !rest) return teaser + rest;
+  if (/\s$/.test(teaser) || /^\s/.test(rest)) return teaser + rest;
+  return `${teaser} ${rest}`;
+}
+
 // Convert API response to our Listing type (for /myatz/v1/ endpoints)
 function convertToListing(ad: WillhabenAdvert, verticalName: string): Listing {
   const priceAttr = ad.attributes?.attribute.find((a) => a.name === "PRICE");
@@ -208,7 +221,7 @@ function convertAdDetailToListing(detail: AdDetailResponse): Listing {
     (w) => w.type === "PARAGRAPHED_TEXT" && w.teaser && !w.fontColor
   );
   const fullDescription = descWidget
-    ? `${descWidget.teaser || ""}${descWidget.remainingText || ""}`
+    ? joinSplitText(descWidget.teaser || "", descWidget.remainingText || "")
     : detail.description;
 
   // Extract category from CATEGORIES widget
