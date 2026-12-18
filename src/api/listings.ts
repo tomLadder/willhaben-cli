@@ -146,7 +146,7 @@ interface WillhabenListingsResponse {
 
 // Map the numeric ad status, which both /myatz/v1/ and /atdetail/v1/ return
 function statusFromId(statusId: number): Listing["status"] {
-  if (statusId === 50 || statusId === 51) return "active";
+  if (statusId === 50) return "active";
   if (statusId === 120) return "sold";
   if (statusId >= 60 && statusId <= 63) return "expired";
   if ((statusId >= 80 && statusId <= 87) || (statusId >= 110 && statusId <= 117)) {
@@ -300,7 +300,7 @@ export async function getListing(id: string): Promise<ApiResponse<Listing>> {
 }
 
 export async function deactivateListing(id: string): Promise<ApiResponse<void>> {
-  return apiClient.post<void>(ENDPOINTS.deactivate(id));
+  return apiClient.put<void>(ENDPOINTS.deactivate(id));
 }
 
 export async function markListingSold(id: string): Promise<ApiResponse<void>> {
