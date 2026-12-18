@@ -749,23 +749,18 @@ export async function updateListing(
     };
   }
 
-  const listing: Listing = {
-    id,
-    title: requestBody.heading,
-    description: requestBody.description,
-    price: requestBody.price,
-    currency: "EUR",
-    category: "Unknown",
-    categoryId: currentData.adTypeId,
-    status: "active",
-    images: [],
-    attributes: [],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  await updateCachedListing(listing);
-  return { success: true, data: listing };
+  // Report the listing as willhaben now has it, not as we sent it
+  const updated = await getListing(id);
+  if (!updated.success) {
+    return {
+      success: false,
+      error: {
+        code: "RELOAD_FAILED",
+        message: `Listing updated, but loading it afterwards failed: ${updated.error?.message ?? "unknown error"}`,
+      },
+    };
+  }
+  return updated;
 }
 
 // Image types
