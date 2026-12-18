@@ -157,6 +157,19 @@ function statusFromId(statusId: number): Listing["status"] {
   return "inactive";
 }
 
+/**
+ * Rejoin a text that willhaben split into a teaser and the rest.
+ *
+ * willhaben cuts long texts at a word boundary and drops the whitespace
+ * there, so the parts need one back. Which whitespace it was (a space or a
+ * line break) isn't in the response; a space keeps the text readable.
+ */
+function joinSplitText(teaser: string, rest: string): string {
+  if (!teaser || !rest) return teaser + rest;
+  if (/\s$/.test(teaser) || /^\s/.test(rest)) return teaser + rest;
+  return `${teaser} ${rest}`;
+}
+
 // Convert API response to our Listing type (for /myatz/v1/ endpoints)
 function convertToListing(ad: WillhabenAdvert, verticalName: string): Listing {
   const priceAttr = ad.attributes?.attribute.find((a) => a.name === "PRICE");
@@ -208,7 +221,7 @@ function convertAdDetailToListing(detail: AdDetailResponse): Listing {
     (w) => w.type === "PARAGRAPHED_TEXT" && w.teaser && !w.fontColor
   );
   const fullDescription = descWidget
-    ? `${descWidget.teaser || ""}${descWidget.remainingText || ""}`
+    ? joinSplitText(descWidget.teaser || "", descWidget.remainingText || "")
     : detail.description;
 
   // Extract category from CATEGORIES widget
@@ -736,23 +749,18 @@ export async function updateListing(
     };
   }
 
-  const listing: Listing = {
-    id,
-    title: requestBody.heading,
-    description: requestBody.description,
-    price: requestBody.price,
-    currency: "EUR",
-    category: "Unknown",
-    categoryId: currentData.adTypeId,
-    status: "active",
-    images: [],
-    attributes: [],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  await updateCachedListing(listing);
-  return { success: true, data: listing };
+  // Report the listing as willhaben now has it, not as we sent it
+  const updated = await getListing(id);
+  if (!updated.success) {
+    return {
+      success: false,
+      error: {
+        code: "RELOAD_FAILED",
+        message: `Listing updated, but loading it afterwards failed: ${updated.error?.message ?? "unknown error"}`,
+      },
+    };
+  }
+  return updated;
 }
 
 // Image types
@@ -944,28 +952,29 @@ export async function deleteAllImages(adId: string): Promise<ApiResponse<void>> 
  * Upload multiple images to a listing.
  * @param adId - The listing ID
  * @param imagePaths - Array of image file paths
+ * @returns All of the listing's images after the upload, not only the new ones
  */
 export async function uploadImages(
   adId: string,
   imagePaths: string[]
 ): Promise<ApiResponse<ImageListResponse>> {
-  const uploadedImages: AdvertImage[] = [];
+  // Each upload answers with all of the listing's images, so the last
+  // answer is the complete list
+  let listingImages: AdvertImage[] = [];
 
   for (const imagePath of imagePaths) {
     const result = await uploadImage(adId, imagePath);
     if (!result.success) {
       return result;
     }
-    if (result.data?.advertImage) {
-      uploadedImages.push(...result.data.advertImage);
-    }
+    listingImages = result.data?.advertImage ?? listingImages;
   }
 
   // Set image order after all uploads
-  if (uploadedImages.length > 0) {
+  if (listingImages.length > 0) {
     await setImageOrder(
       adId,
-      uploadedImages.map((img) => ({
+      listingImages.map((img) => ({
         id: img.id,
         reference: img.reference,
         referenceImageUrl: img.referenceImageUrl,
@@ -975,6 +984,6 @@ export async function uploadImages(
 
   return {
     success: true,
-    data: { advertImage: uploadedImages, floorPlans: [] },
+    data: { advertImage: listingImages, floorPlans: [] },
   };
 }

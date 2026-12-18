@@ -13,7 +13,7 @@ willhaben list [options]
 | Option | Description |
 |--------|-------------|
 | `--page <n>` | Page number (default: 1) |
-| `--size <n>` | Items per page (default: 25) |
+| `--size <n>` | Items per page, 1–100 (default: 20) |
 | `--json` | Output as JSON |
 
 ## Example
