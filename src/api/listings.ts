@@ -300,7 +300,7 @@ export async function getListing(id: string): Promise<ApiResponse<Listing>> {
 }
 
 export async function deactivateListing(id: string): Promise<ApiResponse<void>> {
-  return apiClient.post<void>(ENDPOINTS.deactivate(id));
+  return apiClient.put<void>(ENDPOINTS.deactivate(id));
 }
 
 export async function markListingSold(id: string): Promise<ApiResponse<void>> {
